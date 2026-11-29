@@ -1,23 +1,28 @@
 package authentication;
 
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.Map;
-import javax.crypto.SecretKey;
-import storage.EncryptionUtil;
-import storage.FileManager;
-import utils.Constants;
+import java.util.*;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.security.spec.KeySpec;
 
 /**
  * Handles user authentication, registrations, hashing verification, and session state.
  */
 public class AuthenticationManager {
 
+    //Master Password Hashing to PBKDF2
+    private static final int PBKDF2_ITERATIONS = 210_000;
+    private static final int HASH_BIT_LENGTH = 256;
+    
     /**
      * Registers a new user. Returns true if successful, false if username already exists.
      */
     public static boolean register(String username, String password) throws Exception {
-        Map<String, User> registry = FileManager.loadUserRegistry();
+        if(username == null || username.isBlank() || password == null || password.length == 0) {
+        throw new IllegalArgumentException("Username and password must not be empty");
+        }
+        try {Map<String, User> registry = FileManager.loadUserRegistry();
 
         if (registry.containsKey(username.toLowerCase().strip())) {
             return false;
@@ -27,14 +32,18 @@ public class AuthenticationManager {
         byte[] salt = EncryptionUtil.generateSalt();
 
         // 2. Hash master password with salt
-        String passwordHash = hashPassword(password, salt);
-
+        String passwordHash = HexFormat.of().formatHex(
+        deriveAuthVerifier(password.toCharArray(), salt)
+        );
         // 3. Save User details
         User newUser = new User(username, passwordHash, salt);
         registry.put(username.toLowerCase().strip(), newUser);
         FileManager.saveUserRegistry(registry);
 
-        return true;
+        return true;}
+        finally{
+            Arrays.fill(password, '\0');
+        }
     }
 
     /**
@@ -42,6 +51,10 @@ public class AuthenticationManager {
      * Returns a valid Session object if successful, null if failed.
      */
     public static Session login(String username, String password) throws Exception {
+        if (username == null || username.isBlank()
+        || password == null || password.isEmpty()) {
+        return null;
+        }
         Map<String, User> registry = FileManager.loadUserRegistry();
         String lookupKey = username.toLowerCase().strip();
 
@@ -50,10 +63,10 @@ public class AuthenticationManager {
         }
 
         User user = registry.get(lookupKey);
-        String targetHash = hashPassword(password, user.getSalt());
-
-        if (targetHash.equals(user.getPasswordHash())) {
-            // Derive AES key from password and salt for session cryptographic operations
+        if (verifyPassword(
+        password.toCharArray(),
+        user.getSalt(),
+        user.getPasswordHash())) {
             SecretKey sessionKey = EncryptionUtil.deriveKey(password, user.getSalt());
             return new Session(user.getUsername(), sessionKey);
         }
@@ -69,27 +82,46 @@ public class AuthenticationManager {
             session.invalidate();
         }
     }
-
-    /**
-     * Hashes a password concatenated with a salt using SHA-256.
+/**
+     * Instead of directly comparing hexadecimal strings, we compare byte arrays.
      */
-    private static String hashPassword(String password, byte[] salt) throws Exception {
-        try {
-            MessageDigest digest = MessageDigest.getInstance(Constants.HASH_ALGORITHM);
-            digest.update(salt);
-            byte[] hashedBytes = digest.digest(password.getBytes(StandardCharsets.UTF_8));
+    private static boolean verifyPassword(
+        char[] password,
+        byte[] salt,
+        String expectedHexHash) throws Exception {
 
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hashedBytes) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) {
-                    hexString.append('0');
-                }
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (Exception e) {
-            throw new Exception("Error hashing password", e);
-        }
+    byte[] actual = deriveAuthVerifier(password, salt);
+    byte[] expected = HexFormat.of().parseHex(expectedHexHash);
+
+    try {
+    return MessageDigest.isEqual(actual, expected);
+    } finally {
+      Arrays.fill(actual, (byte) 0);
+      Arrays.fill(expected, (byte) 0);
     }
+}
+    
+    /**
+     * Hashes a password concatenated with a salt using PBKDF2.
+     */
+    private static byte[] deriveAuthVerifier(char[] password, byte[] salt)
+        throws Exception {
+
+    KeySpec spec = new PBEKeySpec(
+        password,
+        salt,
+        PBKDF2_ITERATIONS,
+        HASH_BIT_LENGTH
+    );
+
+    try {
+        SecretKeyFactory factory =
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+
+        return factory.generateSecret(spec).getEncoded();
+
+    } finally {
+        ((PBEKeySpec) spec).clearPassword();
+    }
+}
 }
