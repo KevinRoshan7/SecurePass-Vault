@@ -1,38 +1,41 @@
-package authentication;
-
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import javax.crypto.SecretKey;
 
-/**
- * Encapsulates the active login session.
- */
 public class Session {
     private final String username;
     private final LocalDateTime loginTime;
-    private SecretKey sessionKey; // Retained in volatile RAM, cleared on logout
+    private SecretKey sessionKey;
+    private byte[] rawKeyBytes; 
+    private boolean valid = true;
 
-    public Session(String username, SecretKey sessionKey) {
+    public Session(String username, SecretKey sessionKey, byte[] rawKeyBytes) {
         this.username = username;
         this.sessionKey = sessionKey;
+        this.rawKeyBytes = rawKeyBytes;
         this.loginTime = LocalDateTime.now();
     }
 
-    public String getUsername() {
-        return username;
-    }
-
-    public LocalDateTime getLoginTime() {
-        return loginTime;
+    public boolean isValid() {
+        return valid && sessionKey != null;
     }
 
     public SecretKey getSessionKey() {
+        if (!isValid()) {
+            throw new IllegalStateException("Session is invalid or logged out");
+        }
         return sessionKey;
     }
 
-    /**
-     * Terminate the session key to prevent memory scraping.
-     */
     public void invalidate() {
+        valid = false;
+        if (rawKeyBytes != null) {
+            Arrays.fill(rawKeyBytes, (byte) 0);
+            rawKeyBytes = null;
+        }
         this.sessionKey = null;
     }
+
+    public String getUsername() { return username; }
+    public LocalDateTime getLoginTime() { return loginTime; }
 }
