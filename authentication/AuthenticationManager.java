@@ -67,8 +67,15 @@ public class AuthenticationManager {
         password.toCharArray(),
         user.getSalt(),
         user.getPasswordHash())) {
-            SecretKey sessionKey = EncryptionUtil.deriveKey(password, user.getSalt());
-            return new Session(user.getUsername(), sessionKey);
+            SecretKey sessionKey =EncryptionUtil.deriveKey(password, user.getSalt());
+
+            byte[] rawKeyBytes = sessionKey.getEncoded();
+
+            return new Session(
+              user.getUsername(),
+              sessionKey,
+              rawKeyBytes
+           );
         }
 
         return null;
