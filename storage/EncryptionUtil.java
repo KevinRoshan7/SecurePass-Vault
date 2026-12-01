@@ -1,5 +1,6 @@
 package storage;
 
+import java.util.*;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -45,21 +46,35 @@ public final class EncryptionUtil {
     /**
      * Derives a 256-bit AES SecretKey from a password and salt using PBKDF2.
      */
-    public static SecretKey deriveKey(String password, byte[] salt) throws Exception {
-        try {
-            SecretKeyFactory factory = SecretKeyFactory.getInstance(Constants.KDF_ALGORITHM);
-            KeySpec spec = new PBEKeySpec(
-                    password.toCharArray(),
-                    salt,
-                    Constants.PBKDF2_ITERATIONS,
-                    Constants.PBKDF2_KEY_LENGTH_BITS
-            );
-            SecretKey tmp = factory.generateSecret(spec);
-            return new SecretKeySpec(tmp.getEncoded(), Constants.KEY_ALGORITHM);
-        } catch (NoSuchAlgorithmException | InvalidKeySpecException e) {
-            throw new Exception("Error deriving key using PBKDF2", e);
+    public static SecretKey deriveKey(char[] password, byte[] salt)
+        throws Exception {
+
+    PBEKeySpec spec = new PBEKeySpec(
+        password,
+        salt,
+        Constants.PBKDF2_ITERATIONS,
+        Constants.PBKDF2_KEY_LENGTH_BITS
+    );
+
+    byte[] keyBytes = null;
+
+    try {
+        SecretKeyFactory factory =
+            SecretKeyFactory.getInstance(Constants.KDF_ALGORITHM);
+
+        keyBytes = factory.generateSecret(spec).getEncoded();
+
+        return new SecretKeySpec(
+            keyBytes, Constants.KEY_ALGORITHM
+        );
+    } finally {
+        spec.clearPassword();
+
+        if (keyBytes != null) {
+            Arrays.fill(keyBytes, (byte) 0);
         }
     }
+}
 
     /**
      * Encrypts plaintext string using AES-GCM with the derived key and provided IV.
