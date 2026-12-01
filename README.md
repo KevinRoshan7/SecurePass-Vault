@@ -1,4 +1,4 @@
-<img width="2000" height="500" alt="SecurePass Vault Digital Fortress" src="https://github.com/user-attachments/assets/24403e7c-5eeb-476b-a686-c66a000beef5" />
+<img width="2000" height="600" alt="SecurePass Vault Digital Fortress" src="https://github.com/user-attachments/assets/24403e7c-5eeb-476b-a686-c66a000beef5" />
 
 
 **A Local-First, Java-Based Password Management Application**
