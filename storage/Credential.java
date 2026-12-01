@@ -1,74 +1,77 @@
-package storage;
+package models;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.UUID;
 
-/**
- * Domain model representing a cleartext credential record during active runtime.
- */
 public class Credential {
+    private final UUID id;
     private String website;
     private String username;
-    private String password; // Cleartext password (decrypted in session)
+    private char[] password;
     private String category;
-    private LocalDateTime createdDate;
+    private final LocalDateTime createdDate;
     private LocalDateTime modifiedDate;
 
-    public Credential(String website, String username, String password, String category,
+    public Credential(String website, String username, char[] password, String category) {
+        this(UUID.randomUUID(), website, username, password, category,
+             LocalDateTime.now(), LocalDateTime.now());
+    }
+
+    public Credential(UUID id, String website, String username, char[] password, String category,
                       LocalDateTime createdDate, LocalDateTime modifiedDate) {
-        this.website = website;
-        this.username = username;
-        this.password = password;
-        this.category = category;
-        this.createdDate = createdDate;
-        this.modifiedDate = modifiedDate;
+        this.id = Objects.requireNonNull(id, "id");
+        this.website = Objects.requireNonNull(website, "website").strip();
+        this.username = Objects.requireNonNull(username, "username").strip();
+        this.password = password != null ? password.clone() : new char[0];
+        this.category = category != null ? category.strip() : "General";
+        this.createdDate = Objects.requireNonNull(createdDate, "createdDate");
+        this.modifiedDate = Objects.requireNonNull(modifiedDate, "modifiedDate");
     }
 
-    public String getWebsite() {
-        return website;
-    }
+    public UUID getId() { return id; }
 
+    public String getWebsite() { return website; }
     public void setWebsite(String website) {
-        this.website = website;
+        this.website = Objects.requireNonNull(website).strip();
+        this.modifiedDate = LocalDateTime.now();
     }
 
-    public String getUsername() {
-        return username;
-    }
-
+    public String getUsername() { return username; }
     public void setUsername(String username) {
-        this.username = username;
+        this.username = Objects.requireNonNull(username).strip();
+        this.modifiedDate = LocalDateTime.now();
     }
 
-    public String getPassword() {
-        return password;
+    // Returns a defensive copy so callers can wipe their own buffer after use
+    public char[] getPassword() {
+        return password != null ? password.clone() : new char[0];
     }
 
-    public void setPassword(String password) {
-        this.password = password;
+    public void setPassword(char[] newPassword) {
+        wipePassword();
+        this.password = newPassword != null ? newPassword.clone() : new char[0];
+        this.modifiedDate = LocalDateTime.now();
     }
 
-    public String getCategory() {
-        return category;
-    }
-
+    public String getCategory() { return category; }
     public void setCategory(String category) {
-        this.category = category;
+        this.category = category != null ? category.strip() : "General";
+        this.modifiedDate = LocalDateTime.now();
     }
 
-    public LocalDateTime getCreatedDate() {
-        return createdDate;
-    }
+    public LocalDateTime getCreatedDate() { return createdDate; }
+    public LocalDateTime getModifiedDate() { return modifiedDate; }
 
-    public void setCreatedDate(LocalDateTime createdDate) {
-        this.createdDate = createdDate;
-    }
-
-    public LocalDateTime getModifiedDate() {
-        return modifiedDate;
-    }
-
-    public void setModifiedDate(LocalDateTime modifiedDate) {
-        this.modifiedDate = modifiedDate;
+    /**
+     * Zeroes out the cleartext password in RAM (call on vault lock / logout).
+     */
+    public void wipePassword() {
+        if (this.password != null) {
+            Arrays.fill(this.password, '\0');
+            this.password = new char[0];
+        }
     }
 
     @Override
